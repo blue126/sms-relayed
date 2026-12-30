@@ -159,6 +159,7 @@ fn add_profiles_for_channel(cfg: &mut AppConfig, label: &str) -> Result<()> {
                         bot_token,
                         chat_id,
                         api_base,
+                        replies: false,
                     },
                 );
                 cfg.forward.enabled.push(format!("telegram.{}", name));

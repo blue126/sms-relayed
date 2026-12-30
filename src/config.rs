@@ -207,6 +207,9 @@ pub struct TelegramConfig {
     pub chat_id: String,
     #[serde(default = "default_telegram_api_base")]
     pub api_base: String,
+    /// Send an SMS when the owner replies to a forwarded message.
+    #[serde(default)]
+    pub replies: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -292,6 +295,7 @@ impl Default for TelegramConfig {
             bot_token: String::new(),
             chat_id: String::new(),
             api_base: default_telegram_api_base(),
+            replies: false,
         }
     }
 }
@@ -1178,6 +1182,7 @@ mod tests {
                 bot_token: "1234567890abcdef".to_string(),
                 chat_id: "42".to_string(),
                 api_base: "https://api.telegram.org".to_string(),
+                replies: false,
             },
         );
         cfg.forward.enabled = vec!["telegram.main".to_string()];

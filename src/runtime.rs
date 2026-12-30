@@ -63,6 +63,7 @@ pub async fn run_forwarding(config_path: &Path) -> Result<()> {
     )?;
     let retention_worker = run_retention_worker(store.clone(), config.clone());
     let outbound_worker = messaging.run_outbound_worker();
+    let telegram_replies = crate::telegram_replies::run(&config, &client, &messaging);
 
     if config.api.enabled {
         let api_state = ApiState {
@@ -99,6 +100,9 @@ pub async fn run_forwarding(config_path: &Path) -> Result<()> {
             _ = outbound_worker => {
                 Err(anyhow::anyhow!("outbound worker exited unexpectedly"))
             }
+            _ = telegram_replies => {
+                Err(anyhow::anyhow!("telegram reply worker exited unexpectedly"))
+            }
         }
     } else {
         tokio::select! {
@@ -111,6 +115,9 @@ pub async fn run_forwarding(config_path: &Path) -> Result<()> {
             }
             _ = outbound_worker => {
                 Err(anyhow::anyhow!("outbound worker exited unexpectedly"))
+            }
+            _ = telegram_replies => {
+                Err(anyhow::anyhow!("telegram reply worker exited unexpectedly"))
             }
         }
     }
