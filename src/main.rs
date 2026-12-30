@@ -17,6 +17,7 @@ mod runner;
 mod runtime;
 mod smscode;
 mod storage;
+mod telegram_replies;
 mod update;
 mod util;
 mod wizard;

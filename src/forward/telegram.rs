@@ -13,6 +13,17 @@ const COMMAND_TIMEOUT: Duration = Duration::from_secs(5);
 // Telegram rejects texts longer than 4096 UTF-16 units.
 const MAX_BODY_UNITS: usize = 3800;
 
+const TITLE: &str = "📩 新短信";
+const SENDER_LABEL: &str = "发送方：";
+const TIME_LABEL: &str = "时间：";
+const SIM_LABEL: &str = "SIM 卡：";
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Forwarded {
+    pub sender: String,
+    pub sim: Option<String>,
+}
+
 pub async fn send(
     client: &reqwest::Client,
     tel_number: &str,
@@ -54,9 +65,9 @@ pub async fn send(
 }
 
 fn build_text(sender: &str, body: &str, date: &str, sim: Option<&str>) -> String {
-    let mut text = format!("📩 新短信\n发送方：{sender}\n时间：{date}\n");
+    let mut text = format!("{TITLE}\n{SENDER_LABEL}{sender}\n{TIME_LABEL}{date}\n");
     if let Some(sim) = sim {
-        text.push_str(&format!("SIM 卡：{sim}\n"));
+        text.push_str(&format!("{SIM_LABEL}{sim}\n"));
     }
     text.push('\n');
 
@@ -70,6 +81,21 @@ fn build_text(sender: &str, body: &str, date: &str, sim: Option<&str>) -> String
         text.push(ch);
     }
     text
+}
+
+/// Reads the header written by `build_text`; the SMS body is never searched.
+pub(crate) fn parse_forwarded(text: &str) -> Option<Forwarded> {
+    let mut lines = text.lines();
+    if lines.next()? != TITLE {
+        return None;
+    }
+    let sender = lines.next()?.strip_prefix(SENDER_LABEL)?.to_string();
+    lines.next()?.strip_prefix(TIME_LABEL)?;
+    let sim = lines
+        .next()
+        .and_then(|line| line.strip_prefix(SIM_LABEL))
+        .map(str::to_string);
+    Some(Forwarded { sender, sim })
 }
 
 /// ModemManager reports offsets as "+09", which is not valid RFC 3339.
@@ -99,7 +125,7 @@ async fn local_time(raw: &str) -> String {
 }
 
 /// The card in use now, which can differ from the receiving card after a swap.
-async fn current_sim() -> Option<String> {
+pub(crate) async fn current_sim() -> Option<String> {
     let modem = command_output("mmcli", &["-m", "any", "-J"]).await?;
     let modem: serde_json::Value = serde_json::from_str(&modem).ok()?;
     let path = modem.pointer("/modem/generic/sim")?.as_str()?;
@@ -191,6 +217,7 @@ mod tests {
                 bot_token: "secret".to_string(),
                 chat_id: "-10001".to_string(),
                 api_base: format!("http://{address}"),
+                replies: false,
             },
             &AppConfig::default(),
         )
@@ -213,6 +240,26 @@ mod tests {
             build_text("10010", "hi", "DATE", None),
             "📩 新短信\n发送方：10010\n时间：DATE\n\nhi"
         );
+    }
+
+    #[test]
+    fn forwarded_header_round_trips_and_ignores_the_body() {
+        let body = "发送方：999\nSIM 卡：假的";
+        assert_eq!(
+            parse_forwarded(&build_text("10010", body, "DATE", Some("中国联通"))),
+            Some(Forwarded {
+                sender: "10010".to_string(),
+                sim: Some("中国联通".to_string()),
+            })
+        );
+        assert_eq!(
+            parse_forwarded(&build_text("10010", "SIM 卡：假的", "DATE", None)),
+            Some(Forwarded {
+                sender: "10010".to_string(),
+                sim: None,
+            })
+        );
+        assert_eq!(parse_forwarded("发送方：10010"), None);
     }
 
     #[test]
